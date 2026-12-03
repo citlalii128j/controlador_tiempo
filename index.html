@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Péndulo</title>
+  <link rel="stylesheet" href="style.css">
+  <head>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #181818;
+      color: #f0f0f0;
+      margin: 20px;
+    }
+
+    #visor_de_simulacion {
+      background-color: #242424;
+      border: 1px solid #555;
+      display: block;
+      margin-bottom: 15px;
+    }
+
+    .fila {
+      margin-bottom: 10px;
+    }
+
+    label {
+      display: inline-block;
+      width: 170px;
+    }
+
+    input[type="number"] {
+      width: 70px;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="visor_de_simulacion" width="600" height="320"></canvas>
+
+  <div class="fila">
+    <button id="btnPausar">Pausar</button>
+    <label for="inicio" style="width: auto; margin-left: 10px;">Inicio:</label>
+    <input type="number" id="inicio" value="0" step="1">
+    <label for="fin" style="width: auto; margin-left: 10px;">Fin:</label>
+    <input type="number" id="fin" value="30" step="1">
+  </div>
+
+  <div class="fila">
+    <label for="sliderTiempo">Tiempo (<span id="textoTiempo">0.0</span> s):</label>
+    <input type="range" id="sliderTiempo" min="0" max="30" value="0" step="0.1">
+  </div>
+
+
+  <div class="fila">
+    <label for="sliderLongitud">Longitud de cuerda:</label>
+    <input type="range" id="sliderLongitud" min="1" max="8" value="4" step="0.1">
+    <input type="number" id="numLongitud" min="1" max="8" value="4" step="0.1">
+  </div>
+
+
+  <div class="fila">
+    <label for="sliderGravedad">Gravedad:</label>
+    <input type="range" id="sliderGravedad" min="0" max="20" value="9.8" step="0.1">
+    <input type="number" id="numGravedad" min="0" max="20" value="9.8" step="0.1">
+  </div>
+
+
+  <div class="fila">
+    <label for="sliderAmort">Amortiguamiento:</label>
+    <input type="range" id="sliderAmort" min="0" max="1" value="0.05" step="0.01">
+    <input type="number" id="numAmort" min="0" max="1" value="0.05" step="0.01">
+  </div>
+
+  <script>
+   
+    const simulacion = {
+      tiempoActual: 0,
+      tiempoInicio: 0,
+      tiempoFin: 30,
+      enPausa: false,
+      longitudCuerda: 4,
+      gravedad: 9.8,
+      amortiguamiento: 0.05
+    };
+
+    const canvas = document.getElementById("visor_de_simulacion");
+    const ctx = canvas.getContext("2d");
+
+    const btnPausar = document.getElementById("btnPausar");
+    const inputInicio = document.getElementById("inicio");
+    const inputFin = document.getElementById("fin");
+    const sliderTiempo = document.getElementById("sliderTiempo");
+    const textoTiempo = document.getElementById("textoTiempo");
+
+    function conectarControl(idSlider, idNumero, propiedad) {
+      const slider = document.getElementById(idSlider);
+      const numero = document.getElementById(idNumero);
+
+      slider.addEventListener("input", () => {
+        numero.value = slider.value;
+        simulacion[propiedad] = parseFloat(slider.value);
+      });
+
+      numero.addEventListener("input", () => {
+        slider.value = numero.value;
+        simulacion[propiedad] = parseFloat(numero.value);
+      });
+    }
+
+    conectarControl("sliderLongitud", "numLongitud", "longitudCuerda");
+    conectarControl("sliderGravedad", "numGravedad", "gravedad");
+    conectarControl("sliderAmort", "numAmort", "amortiguamiento");
+
+    btnPausar.addEventListener("click", () => {
+      simulacion.enPausa = !simulacion.enPausa;
+      btnPausar.textContent = simulacion.enPausa ? "Reanudar" : "Pausar";
+    });
+
+   
+    inputInicio.addEventListener("change", () => {
+      simulacion.tiempoInicio = parseFloat(inputInicio.value) || 0;
+      sliderTiempo.min = simulacion.tiempoInicio;
+      if (simulacion.tiempoActual < simulacion.tiempoInicio) {
+        simulacion.tiempoActual = simulacion.tiempoInicio;
+      }
+    });
+
+    inputFin.addEventListener("change", () => {
+      simulacion.tiempoFin = parseFloat(inputFin.value) || 30;
+      sliderTiempo.max = simulacion.tiempoFin;
+      if (simulacion.tiempoActual > simulacion.tiempoFin) {
+        simulacion.tiempoActual = simulacion.tiempoFin;
+      }
+    });
+
+    sliderTiempo.addEventListener("input", () => {
+      simulacion.tiempoActual = parseFloat(sliderTiempo.value);
+      textoTiempo.textContent = simulacion.tiempoActual.toFixed(1);
+    });
+
+    let ultimoCuadro = performance.now();
+
+    function actualizar(ahora) {
+      const dt = (ahora - ultimoCuadro) / 1000;
+      ultimoCuadro = ahora;
+
+      if (!simulacion.enPausa) {
+        simulacion.tiempoActual += dt;
+        if (simulacion.tiempoActual > simulacion.tiempoFin) {
+          simulacion.tiempoActual = simulacion.tiempoInicio;
+        }
+        sliderTiempo.value = simulacion.tiempoActual;
+        textoTiempo.textContent = simulacion.tiempoActual.toFixed(1);
+      }
+
+      dibujar();
+      requestAnimationFrame(actualizar);
+    }
+
+    function dibujar() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const origenX = canvas.width / 2;
+      const origenY = 40;
+      const largoPx = simulacion.longitudCuerda * 25;
+
+      const frecuencia = Math.sqrt(Math.max(0, simulacion.gravedad / simulacion.longitudCuerda));
+      const decaimiento = Math.exp(-simulacion.amortiguamiento * Math.max(0, simulacion.tiempoActual - simulacion.tiempoInicio));
+      const angulo = Math.sin(simulacion.tiempoActual * frecuencia) * decaimiento;
+
+      const x = origenX + largoPx * Math.sin(angulo);
+      const y = origenY + largoPx * Math.cos(angulo);
+
+  
+      ctx.beginPath();
+      ctx.moveTo(origenX, origenY);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = "#4fc3f7";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+
+      ctx.beginPath();
+      ctx.arc(x, y, 14, 0, Math.PI * 2);
+      ctx.fillStyle = "#ff85c0";
+      ctx.fill();
+    }
+
+    requestAnimationFrame(actualizar);
+  </script>
+</body>
+</html>
